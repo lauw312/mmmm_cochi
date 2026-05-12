@@ -1,0 +1,27 @@
+{
+  "version": "1.0",
+  "saved_at": "2026-05-12T18:19:31",
+  "pet": {
+    "type_id": 1,
+    "stage": "kid",
+    "meal_count": 0,
+    "affection_count": 0,
+    "care_count": 0,
+    "stage_elapsed": 0,
+    "stats": {
+      "hunger": 8,
+      "affection": 7,
+      "stress": 9
+    }
+  },
+  "stats": {
+    "hunger": 8,
+    "affection": 7,
+    "stress": 9
+  },
+  "dust": {
+    "spawn_timer": 996,
+    "dust": []
+  },
+  "timers": {}
+}

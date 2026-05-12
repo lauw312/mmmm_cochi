@@ -1,0 +1,2 @@
+"""Pixel Tamagotchi package."""
+
