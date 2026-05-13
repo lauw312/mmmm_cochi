@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "saved_at": "2026-05-12T18:19:31",
+  "saved_at": "2026-05-12T18:55:26",
   "pet": {
     "type_id": 1,
     "stage": "kid",
@@ -10,8 +10,8 @@
     "stage_elapsed": 0,
     "stats": {
       "hunger": 8,
-      "affection": 7,
-      "stress": 9
+      "affection": 5,
+      "stress": 0
     }
   },
   "stats": {
@@ -20,7 +20,7 @@
     "stress": 9
   },
   "dust": {
-    "spawn_timer": 996,
+    "spawn_timer": 910,
     "dust": []
   },
   "timers": {}

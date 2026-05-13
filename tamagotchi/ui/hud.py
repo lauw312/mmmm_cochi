@@ -21,7 +21,7 @@ class StatMeter(tk.Canvas):
         value = max(config.STAT_MIN, min(config.STAT_MAX, int(value)))
         self.delete("all")
         self._draw_icon()
-        self.create_rectangle(28, 9, 88, 21, fill="#E6D8CC", outline="#2F2A28", width=1)
+        self.create_rectangle(28, 9, 88, 21, fill="#E6D8CC", outline="")
         for index in range(config.STAT_MAX):
             x1 = 31 + index * 5
             color = self.fill if index < value else "#F8EEE5"

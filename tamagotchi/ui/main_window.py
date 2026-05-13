@@ -32,9 +32,9 @@ DEVICE_IMAGE_HEIGHT = 520
 SCREEN_CENTER_X = 260
 SCREEN_CENTER_Y = 276
 SCREEN_SIZE = 300
-SIDE_PANEL_WIDTH = 48
-ACTION_BUTTON_WIDTH = 34
-ACTION_BUTTON_HEIGHT = 32
+SIDE_PANEL_WIDTH = 46
+ACTION_BUTTON_WIDTH = 36
+ACTION_BUTTON_HEIGHT = 34
 PET_VISUAL_Y_OFFSET = 24
 
 
@@ -42,7 +42,7 @@ class StatMeter(tk.Canvas):
     """Compact pixel-style icon and 10-cell meter for one stat."""
 
     def __init__(self, master: tk.Misc, *, icon: str, fill: str) -> None:
-        super().__init__(master, width=92, height=30, bg=SCREEN_BG, highlightthickness=0)
+        super().__init__(master, width=72, height=28, bg=SCREEN_BG, highlightthickness=0)
         self.icon = icon
         self.fill = fill
         self.draw(0)
@@ -51,26 +51,26 @@ class StatMeter(tk.Canvas):
         value = max(config.STAT_MIN, min(config.STAT_MAX, int(value)))
         self.delete("all")
         self._draw_icon()
-        self.create_rectangle(28, 9, 88, 21, fill="#E6D8CC", outline=INK, width=1)
+        self.create_rectangle(24, 9, 70, 20, fill="#E6D8CC", outline="")
         for index in range(config.STAT_MAX):
-            x1 = 31 + index * 5
+            x1 = 27 + index * 4
             color = self.fill if index < value else "#F8EEE5"
-            self.create_rectangle(x1, 12, x1 + 3, 18, fill=color, outline="")
+            self.create_rectangle(x1, 12, x1 + 2, 17, fill=color, outline="")
 
     def _draw_icon(self) -> None:
         if self.icon == "hunger":
-            self.create_rectangle(4, 14, 17, 22, fill="#D86B2A", outline=INK, width=1)
-            self.create_rectangle(13, 9, 25, 16, fill="#F5B45C", outline=INK, width=1)
+            self.create_rectangle(3, 14, 14, 21, fill="#D86B2A", outline=INK, width=1)
+            self.create_rectangle(11, 9, 21, 15, fill="#F5B45C", outline=INK, width=1)
             return
         if self.icon == "affection":
-            points = (15, 25, 5, 15, 5, 9, 11, 7, 15, 11, 19, 7, 25, 9, 25, 15)
+            points = (13, 24, 4, 15, 4, 9, 10, 7, 13, 10, 17, 7, 22, 9, 22, 15)
             self.create_polygon(points, fill="#F25F8C", outline=INK, width=1)
             return
-        self.create_oval(5, 5, 25, 25, fill="#FF6B6B", outline=INK, width=1)
-        self.create_rectangle(11, 11, 13, 14, fill=INK, outline="")
-        self.create_rectangle(18, 11, 20, 14, fill=INK, outline="")
-        self.create_line(11, 21, 15, 18, 20, 21, fill=INK, width=1)
-        self.create_text(27, 7, text="!", fill="#C92A2A", font=("TkDefaultFont", 10, "bold"))
+        self.create_oval(4, 5, 22, 23, fill="#FF6B6B", outline=INK, width=1)
+        self.create_rectangle(9, 11, 11, 14, fill=INK, outline="")
+        self.create_rectangle(16, 11, 18, 14, fill=INK, outline="")
+        self.create_line(9, 20, 13, 17, 18, 20, fill=INK, width=1)
+        self.create_text(23, 7, text="!", fill="#C92A2A", font=("TkDefaultFont", 9, "bold"))
 
 
 class MoodIcon(tk.Canvas):
@@ -148,9 +148,12 @@ class MainWindow(tk.Frame):
         self._mood_var = tk.StringVar(value="")
         self._floating_message = ""
         self._floating_message_until = 0
+        self._floating_heart = False
+        self._jump_frames: list[int] = []
         self._action_buttons: dict[str, tk.Button] = {}
         self._button_panel: tk.Frame | None = None
         self._side_panel: tk.Frame | None = None
+        self._button_action_locked = False
         self._stat_meters: dict[str, StatMeter] = {}
         self._hud_frame: tk.Frame | None = None
         self._mood_icon: MoodIcon | None = None
@@ -160,13 +163,26 @@ class MainWindow(tk.Frame):
         self._food_choice_boxes: dict[str, tuple[int, int, int, int]] = {}
         self._affection_choices_visible = False
         self._affection_choice_boxes: dict[str, tuple[int, int, int, int]] = {}
+        self._play_choices_visible = False
+        self._play_choice_boxes: dict[str, tuple[int, int, int, int]] = {}
         self._choice_after_id: str | None = None
         self._minigame_status = tk.StringVar(value="")
         self._minigame_after_id: str | None = None
+        self._minigame_type = "timing"
         self._minigame_bar_pos = 0.0
         self._minigame_bar_direction = 1
         self._minigame_success = 0
         self._minigame_attempts = 0
+        self._minigame_target: tuple[int, int] = (0, 0)
+        self._minigame_pick_answer = 0
+        self._minigame_pick_boxes: dict[int, tuple[int, int, int, int]] = {}
+        self._roulette_canvas: tk.Canvas | None = None
+        self._roulette_button: tk.Button | None = None
+        self._roulette_after_id: str | None = None
+        self._roulette_index = 0
+        self._roulette_pet_id = 1
+        self._roulette_final_pet_id = 1
+        self._roulette_total_ticks = 24
         self._drag_offset = (0, 0)
         self._screen_center_x = SCREEN_CENTER_X
         self._screen_center_y = SCREEN_CENTER_Y
@@ -194,10 +210,20 @@ class MainWindow(tk.Frame):
         self._game_body_frame = None
         self._overlay_frame = None
         self._minigame_canvas = None
+        if self._roulette_after_id is not None:
+            try:
+                self.after_cancel(self._roulette_after_id)
+            except tk.TclError:
+                pass
+        self._roulette_canvas = None
+        self._roulette_button = None
+        self._roulette_after_id = None
         self._food_choices_visible = False
         self._food_choice_boxes.clear()
         self._affection_choices_visible = False
         self._affection_choice_boxes.clear()
+        self._play_choices_visible = False
+        self._play_choice_boxes.clear()
 
     def _new_device(self) -> tk.Canvas:
         device = tk.Canvas(self, width=DEVICE_W, height=DEVICE_H, bg=config.BG_COLOR, highlightthickness=0)
@@ -249,17 +275,66 @@ class MainWindow(tk.Frame):
             font=("TkDefaultFont", 14, "bold"),
         ).pack(pady=(10, 6))
 
-        tk.Button(
+        self._roulette_canvas = tk.Canvas(screen, width=92, height=92, bg=SCREEN_BG, highlightthickness=0)
+        self._roulette_canvas.pack(pady=(6, 2))
+        self._roulette_pet_id = int(random.SystemRandom().choice(config.PET_TYPES)["id"])
+        self._draw_roulette_egg(self._roulette_pet_id)
+
+        self._roulette_button = tk.Button(
             screen,
             text="Create",
             command=self._create_random_pet,
             width=10,
             **PIXEL_BUTTON_OPTIONS,
-        ).pack(pady=(18, 0))
+        )
+        self._roulette_button.pack(pady=(8, 0))
 
     def _create_random_pet(self) -> None:
-        pet_id = int(random.choice(config.PET_TYPES)["id"])
-        self._start_pet(pet_id)
+        if self._roulette_after_id is not None:
+            return
+        if self._roulette_button is not None:
+            self._roulette_button.configure(state=tk.DISABLED)
+        self._roulette_index = 0
+        rng = random.SystemRandom()
+        pet_ids = [int(pet["id"]) for pet in config.PET_TYPES]
+        self._roulette_final_pet_id = int(rng.choice(pet_ids))
+        final_index = pet_ids.index(self._roulette_final_pet_id)
+        base_cycles = rng.randint(3, 5) * len(pet_ids)
+        self._roulette_total_ticks = base_cycles + final_index + 1
+        self._tick_pet_roulette()
+
+    def _tick_pet_roulette(self) -> None:
+        pet_ids = [int(pet["id"]) for pet in config.PET_TYPES]
+        if not pet_ids:
+            return
+        self._roulette_pet_id = pet_ids[self._roulette_index % len(pet_ids)]
+        self._draw_roulette_egg(self._roulette_pet_id)
+        self._roulette_index += 1
+
+        if self._roulette_index >= self._roulette_total_ticks:
+            final_pet_id = self._roulette_pet_id
+            self._roulette_after_id = None
+            self.after(180, lambda: self._start_pet(final_pet_id))
+            return
+
+        delay = 45 + max(0, self._roulette_index - 12) * 12
+        self._roulette_after_id = self.after(delay, self._tick_pet_roulette)
+
+    def _draw_roulette_egg(self, pet_id: int) -> None:
+        if self._roulette_canvas is None:
+            return
+        self._roulette_canvas.delete("all")
+        colors = {
+            1: ("#7DB7FF", "#D8ECFF"),
+            2: ("#BFA6FF", "#EFE8FF"),
+            3: ("#FF9CCC", "#FFE1EF"),
+            4: ("#FF6F73", "#FFD6D8"),
+            5: ("#7EDB8A", "#DFF8E4"),
+        }
+        body, shine = colors.get(pet_id, colors[1])
+        self._roulette_canvas.create_oval(24, 16, 68, 76, fill=INK, outline="")
+        self._roulette_canvas.create_oval(27, 19, 65, 73, fill=body, outline="")
+        self._roulette_canvas.create_polygon(34, 28, 48, 21, 42, 36, fill=shine, outline="")
 
     def _start_pet(self, pet_id: int) -> None:
         self.stats = Stats()
@@ -290,6 +365,7 @@ class MainWindow(tk.Frame):
         hud.grid_columnconfigure(0, weight=1, uniform="stats")
         hud.grid_columnconfigure(1, weight=1, uniform="stats")
         hud.grid_columnconfigure(2, weight=1, uniform="stats")
+        hud.grid_columnconfigure(3, weight=0)
 
         hunger_column = tk.Frame(hud, bg=SCREEN_BG)
         affection_column = tk.Frame(hud, bg=SCREEN_BG)
@@ -306,6 +382,18 @@ class MainWindow(tk.Frame):
         self._stat_meters["hunger"].pack()
         self._stat_meters["affection"].pack()
         self._stat_meters["stress"].pack()
+        status_column = tk.Frame(hud, bg=SCREEN_BG, width=54)
+        status_column.grid(row=0, column=3, sticky="e", padx=(0, 1))
+        status_column.grid_propagate(False)
+        self._mood_icon = MoodIcon(status_column)
+        self._mood_icon.pack(side="left")
+        tk.Label(
+            status_column,
+            textvariable=self._stage_var,
+            bg=SCREEN_BG,
+            fg=INK,
+            font=("TkDefaultFont", 8, "bold"),
+        ).pack(side="left", padx=(2, 0))
 
         body = tk.Frame(screen, bg=SCREEN_BG)
         self._game_body_frame = body
@@ -327,30 +415,16 @@ class MainWindow(tk.Frame):
         side_panel.grid(row=0, column=1, sticky="n")
         side_panel.grid_propagate(False)
 
-        info_panel = tk.Frame(side_panel, bg=SCREEN_BG, height=34)
-        info_panel.pack(fill="x", pady=(3, 6))
-        info_panel.pack_propagate(False)
-        info_panel.grid_columnconfigure(0, weight=0)
-        info_panel.grid_columnconfigure(1, weight=1)
-        self._mood_icon = MoodIcon(info_panel)
-        self._mood_icon.grid(row=0, column=0, sticky="w")
-        tk.Label(
-            info_panel,
-            textvariable=self._stage_var,
-            bg=SCREEN_BG,
-            fg=INK,
-            font=("TkDefaultFont", 8, "bold"),
-        ).grid(row=0, column=1, sticky="w")
-
         button_panel = tk.Frame(side_panel, bg=SCREEN_BG)
         self._button_panel = button_panel
-        button_panel.configure(height=max(ACTION_BUTTON_HEIGHT, canvas_height - 43))
+        button_panel.configure(height=canvas_height)
         button_panel.pack_propagate(False)
-        button_panel.pack(fill="both", expand=True)
+        button_panel.place(x=0, y=0, width=SIDE_PANEL_WIDTH, height=canvas_height)
 
         self._add_button(button_panel, "feed", "Feed", self._open_feed_popup)
         self._add_button(button_panel, "affection", "Care", self._open_affection_popup)
         self._add_button(button_panel, "clean", "Clean", self._clean)
+        self._add_button(button_panel, "play", "Play", self._open_play_popup)
 
     def _add_button(
         self,
@@ -363,13 +437,29 @@ class MainWindow(tk.Frame):
         button = tk.Button(
             parent,
             image=image,
-            command=command,
+            command=lambda: self._run_button_action(command),
             width=ACTION_BUTTON_WIDTH,
             height=ACTION_BUTTON_HEIGHT,
+            padx=0,
+            pady=0,
+            highlightthickness=0,
+            takefocus=False,
             **PIXEL_BUTTON_OPTIONS,
         )
         button.configure(bd=2)
         self._action_buttons[action] = button
+
+    def _run_button_action(self, command: Callable[[], None]) -> None:
+        if self._button_action_locked:
+            return
+        self._button_action_locked = True
+        try:
+            command()
+        finally:
+            self.after(350, self._unlock_button_actions)
+
+    def _unlock_button_actions(self) -> None:
+        self._button_action_locked = False
 
     def _get_button_image(self, action: str) -> tk.PhotoImage:
         image = self._button_images.get(action)
@@ -402,7 +492,7 @@ class MainWindow(tk.Frame):
             return
         if self.pet is None or self.stats is None:
             return
-        if not (self.pet.can_do("pet") or self.pet.can_do("hug") or self.pet.can_do("play")):
+        if not (self.pet.can_do("pet") or self.pet.can_do("hug")):
             self._status_var.set("Locked")
             return
         self._hide_overlay()
@@ -412,6 +502,22 @@ class MainWindow(tk.Frame):
             return
         self._clear_canvas_choices()
         self._affection_choices_visible = True
+        self._schedule_choice_timeout()
+        self._refresh()
+
+    def _open_play_popup(self) -> None:
+        if self._effect_locked:
+            return
+        if self.pet is None or self.stats is None or not self.pet.can_do("play"):
+            self._status_var.set("Locked")
+            return
+        self._hide_overlay()
+        if self._play_choices_visible:
+            self._clear_canvas_choices()
+            self._refresh()
+            return
+        self._clear_canvas_choices()
+        self._play_choices_visible = True
         self._schedule_choice_timeout()
         self._refresh()
 
@@ -438,12 +544,13 @@ class MainWindow(tk.Frame):
         self._affection_choice_boxes.clear()
         if self.stats.do_affection_action(action):
             self.pet.record_affection()
-            self._show_floating_message(f"{self.pet.name} likes it.")
+            self._show_floating_message("", heart=True)
+            self._start_jump()
         else:
             self._show_floating_message("Too stressed")
         self._refresh()
 
-    def _play_minigame(self) -> None:
+    def _play_minigame(self, game_type: str = "timing") -> None:
         if self._effect_locked:
             return
         if self.pet is None or self.stats is None or not self.pet.can_do("play"):
@@ -453,6 +560,7 @@ class MainWindow(tk.Frame):
             return
         self._interrupt_idle()
         self._clear_canvas_choices()
+        self._minigame_type = game_type
         self._show_minigame_overlay()
 
     def _clear_minigame(self) -> None:
@@ -514,6 +622,7 @@ class MainWindow(tk.Frame):
         self._minigame_bar_direction = 1
         self._minigame_success = 0
         self._minigame_attempts = 0
+        self._minigame_pick_boxes.clear()
         self._minigame_status.set(self._minigame_status_text())
 
         tk.Label(
@@ -523,18 +632,25 @@ class MainWindow(tk.Frame):
             fg=INK,
             font=("TkDefaultFont", 10, "bold"),
         ).pack(pady=(12, 4))
-        self._minigame_canvas = tk.Canvas(frame, width=max(220, self._screen_width - 24), height=70, bg=SCREEN_BG, highlightthickness=0)
+        self._minigame_canvas = tk.Canvas(frame, width=max(220, self._screen_width - 24), height=90, bg=SCREEN_BG, highlightthickness=0)
         self._minigame_canvas.pack()
-        self._minigame_canvas.bind("<Button-1>", lambda _event: self._judge_minigame())
+        self._minigame_canvas.bind("<Button-1>", self._judge_minigame)
 
         row = tk.Frame(frame, bg=SCREEN_BG)
         row.pack(pady=(6, 0))
-        tk.Button(row, text="Hit", command=self._judge_minigame, width=7, **PIXEL_BUTTON_OPTIONS).pack(side="left", padx=3)
+        if self._minigame_type == "timing":
+            tk.Button(row, text="Hit", command=self._judge_minigame, width=7, **PIXEL_BUTTON_OPTIONS).pack(side="left", padx=3)
         tk.Button(row, text="Back", command=self._hide_overlay, width=7, **PIXEL_BUTTON_OPTIONS).pack(side="left", padx=3)
-        self._tick_minigame()
+        if self._minigame_type == "timing":
+            self._tick_minigame()
+        else:
+            self._reset_minigame_round()
+            self._draw_minigame()
 
     def _tick_minigame(self) -> None:
         if self._minigame_canvas is None:
+            return
+        if self._minigame_type != "timing":
             return
         bar_width = max(160, int(self._minigame_canvas.cget("width")) - 42)
         self._minigame_bar_pos += self._minigame_bar_direction * config.MINIGAME_BAR_SPEED
@@ -552,6 +668,24 @@ class MainWindow(tk.Frame):
             return
         canvas = self._minigame_canvas
         canvas.delete("all")
+        if self._minigame_type == "target":
+            x, y = self._minigame_target
+            canvas.create_oval(x - 14, y - 14, x + 14, y + 14, fill="#FFD86B", outline=INK, width=2)
+            canvas.create_oval(x - 5, y - 5, x + 5, y + 5, fill="#F25F8C", outline="")
+            return
+        if self._minigame_type == "pick":
+            self._minigame_pick_boxes.clear()
+            box_w = 46
+            gap = 18
+            start_x = (int(canvas.cget("width")) - box_w * 3 - gap * 2) // 2
+            y = 24
+            for index in range(3):
+                x = start_x + index * (box_w + gap)
+                self._minigame_pick_boxes[index] = (x, y, x + box_w, y + 42)
+                fill = "#FFE3EF" if index != self._minigame_pick_answer else "#FFFFFF"
+                canvas.create_rectangle(x, y, x + box_w, y + 42, fill=fill, outline=INK, width=1)
+                canvas.create_text(x + box_w // 2, y + 21, text="?", fill=INK, font=("TkDefaultFont", 16, "bold"))
+            return
         bar_width = max(160, int(canvas.cget("width")) - 42)
         x = 20
         y = 24
@@ -561,31 +695,63 @@ class MainWindow(tk.Frame):
         canvas.create_rectangle(x + zone_start, y, x + zone_start + zone_width, y + 24, fill="#79D979", outline="")
         canvas.create_rectangle(x + self._minigame_bar_pos - 3, y - 7, x + self._minigame_bar_pos + 3, y + 31, fill=INK, outline="")
 
-    def _judge_minigame(self) -> None:
+    def _judge_minigame(self, event: tk.Event | None = None) -> None:
         if self._minigame_canvas is None:
             return
-        bar_width = max(160, int(self._minigame_canvas.cget("width")) - 42)
-        zone_width = bar_width * config.MINIGAME_SUCCESS_ZONE
-        zone_start = (bar_width - zone_width) / 2
         self._minigame_attempts += 1
-        if zone_start <= self._minigame_bar_pos <= zone_start + zone_width:
+
+        success = False
+        if self._minigame_type == "timing":
+            bar_width = max(160, int(self._minigame_canvas.cget("width")) - 42)
+            zone_width = bar_width * config.MINIGAME_SUCCESS_ZONE
+            zone_start = (bar_width - zone_width) / 2
+            success = zone_start <= self._minigame_bar_pos <= zone_start + zone_width
+        elif self._minigame_type == "target" and event is not None:
+            target_x, target_y = self._minigame_target
+            dx = event.x - target_x
+            dy = event.y - target_y
+            success = dx * dx + dy * dy <= 16 * 16
+        elif self._minigame_type == "pick" and event is not None:
+            for index, (left, top, right, bottom) in self._minigame_pick_boxes.items():
+                if left <= event.x <= right and top <= event.y <= bottom:
+                    success = index == self._minigame_pick_answer
+                    break
+
+        if success:
             self._minigame_success += 1
             self._minigame_canvas.configure(bg="#DDF8D8")
             if self._minigame_success >= config.MINIGAME_ROUNDS:
                 self._hide_overlay()
                 self._clear_minigame()
                 return
+            self._reset_minigame_round()
         else:
             self._minigame_canvas.configure(bg="#FFDADA")
         self.after(120, lambda: self._minigame_canvas is not None and self._minigame_canvas.configure(bg=SCREEN_BG))
-        if self._minigame_attempts >= 5:
+        if self._minigame_attempts >= config.MINIGAME_MAX_ATTEMPTS:
             self._status_var.set("Maybe later")
             self._hide_overlay()
             return
+        if self._minigame_type != "timing":
+            self._draw_minigame()
         self._minigame_status.set(self._minigame_status_text())
 
+    def _reset_minigame_round(self) -> None:
+        if self._minigame_canvas is None:
+            return
+        width = int(self._minigame_canvas.cget("width"))
+        height = int(self._minigame_canvas.cget("height"))
+        if self._minigame_type == "target":
+            self._minigame_target = (
+                random.randint(28, max(28, width - 28)),
+                random.randint(28, max(28, height - 28)),
+            )
+        elif self._minigame_type == "pick":
+            self._minigame_pick_answer = random.randint(0, 2)
+
     def _minigame_status_text(self) -> str:
-        return f"Success {self._minigame_success}/{config.MINIGAME_ROUNDS}  Try {self._minigame_attempts}/5"
+        labels = {"timing": "Timing", "target": "Touch", "pick": "Find"}
+        return f"{labels.get(self._minigame_type, 'Game')} {self._minigame_success}/{config.MINIGAME_ROUNDS}  Try {self._minigame_attempts}/{config.MINIGAME_MAX_ATTEMPTS}"
 
     def _show_game_over_overlay(self) -> None:
         frame = self._show_overlay()
@@ -598,7 +764,11 @@ class MainWindow(tk.Frame):
             fg=INK,
             font=("TkDefaultFont", 14, "bold"),
         ).pack(pady=(44, 10))
-        tk.Button(frame, text="Restart", command=self._show_pet_select, width=10, **PIXEL_BUTTON_OPTIONS).pack()
+        tk.Button(frame, text="Restart", command=self._restart_from_game_over, width=10, **PIXEL_BUTTON_OPTIONS).pack()
+
+    def _restart_from_game_over(self) -> None:
+        self.save_manager.delete()
+        self._show_pet_select()
 
     def _clean(self) -> None:
         if self._effect_locked:
@@ -673,14 +843,22 @@ class MainWindow(tk.Frame):
                         self._clear_canvas_choices()
                         self._refresh()
                         return
-                    if action == "play":
-                        self._clear_canvas_choices()
-                        self._play_minigame()
-                    else:
-                        self._affection(action)
+                    self._affection(action)
                     return
             self._affection_choices_visible = False
             self._affection_choice_boxes.clear()
+            self._drag_offset = (0, 0)
+            self._refresh()
+            return
+
+        if self._play_choices_visible:
+            for game_type, (left, top, right, bottom) in self._play_choice_boxes.items():
+                if left <= event.x <= right and top <= event.y <= bottom:
+                    self._clear_canvas_choices()
+                    self._play_minigame(game_type)
+                    return
+            self._play_choices_visible = False
+            self._play_choice_boxes.clear()
             self._drag_offset = (0, 0)
             self._refresh()
             return
@@ -739,6 +917,7 @@ class MainWindow(tk.Frame):
             self._floating_message_until -= 1
             if self._floating_message_until <= 0:
                 self._floating_message = ""
+                self._floating_heart = False
         if self.dust_manager is not None and self.canvas is not None and self.pet.stage != "egg":
             width = int(self.canvas.cget("width"))
             height = int(self.canvas.cget("height"))
@@ -754,6 +933,7 @@ class MainWindow(tk.Frame):
         if not evolved and self.stats is not None and self.pet.stage != "egg":
             if self.pet.stage_elapsed % config.scaled_seconds(config.HUNGER_DECREASE_INTERVAL) == 0:
                 self.stats.tick_hunger()
+            if self.pet.stage_elapsed % config.scaled_seconds(config.STARVING_TICK_INTERVAL) == 0:
                 self.stats.tick_starving()
             if self.pet.stage_elapsed % config.scaled_seconds(config.STRESS_TICK_INTERVAL) == 0:
                 dust_count = self.dust_manager.count if self.dust_manager is not None else 0
@@ -771,9 +951,9 @@ class MainWindow(tk.Frame):
     def _handle_runaway(self) -> None:
         self._status_var.set("Ran away")
         self._effect_locked = True
-        self.save_game()
         if self.pet is not None and self.stats is not None:
             self.log_manager.save_snapshot("runaway", self.pet, self.stats)
+        self.save_manager.delete()
         self._show_game_over_overlay()
 
     def _refresh(self) -> None:
@@ -800,7 +980,7 @@ class MainWindow(tk.Frame):
 
         if self.canvas is not None:
             target_canvas_height = (
-                max(120, self._screen_height - 72)
+                max(160, self._screen_height - 12)
                 if self.pet.stage == "egg"
                 else max(120, self._screen_height - 48)
             )
@@ -812,14 +992,17 @@ class MainWindow(tk.Frame):
                 button_panel_height = max(ACTION_BUTTON_HEIGHT, target_canvas_height - 43)
                 if int(self._button_panel.cget("height")) != button_panel_height:
                     self._button_panel.configure(height=button_panel_height)
+                    self._button_panel.place_configure(height=button_panel_height)
 
             self.canvas.delete("pet")
             self.canvas.delete("pet-overlay")
             self.canvas.delete("scene-background")
             self.canvas.delete("feed-choice")
             self.canvas.delete("affection-choice")
+            self.canvas.delete("play-choice")
             self.canvas.delete("full-indicator")
             self.canvas.delete("floating-message")
+            self.canvas.delete("floating-heart")
             self._draw_scene_background()
             if self.idle_controller is not None:
                 source_image = self.idle_controller.get_current_image()
@@ -851,11 +1034,12 @@ class MainWindow(tk.Frame):
                 offset_y = 0
             else:
                 pet_y = min(canvas_height - max_size // 2 - 4, canvas_height // 2 + PET_VISUAL_Y_OFFSET)
+            jump_y = self._jump_frames.pop(0) if self._jump_frames else 0
             pet_x = int(self.canvas.cget("width")) // 2
             drag_x, drag_y = self._drag_offset
             self.canvas.create_image(
                 pet_x + offset_x + visible_offset_x + drag_x,
-                pet_y + offset_y + visible_offset_y + drag_y,
+                pet_y + offset_y + visible_offset_y + drag_y + jump_y,
                 image=self._sprite_image,
                 tags=("pet",),
             )
@@ -879,6 +1063,8 @@ class MainWindow(tk.Frame):
                     font=("TkDefaultFont", 10, "bold"),
                     tags=("floating-message",),
                 )
+            if self._floating_heart:
+                self._draw_heart_bubble()
             if self.stats.hunger >= config.STAT_MAX:
                 if self._full_indicator_until <= 0:
                     self._full_indicator_until = 3
@@ -888,6 +1074,8 @@ class MainWindow(tk.Frame):
                 self._draw_food_choices()
             if self._affection_choices_visible:
                 self._draw_affection_choices()
+            if self._play_choices_visible:
+                self._draw_play_choices()
 
         self._layout_action_buttons()
 
@@ -923,12 +1111,23 @@ class MainWindow(tk.Frame):
         if self.pet is None:
             return False
         if action == "affection":
-            return self.pet.can_do("pet") or self.pet.can_do("hug") or self.pet.can_do("play")
+            return self.pet.can_do("pet") or self.pet.can_do("hug")
         return self.pet.can_do(action)
 
-    def _show_floating_message(self, message: str, seconds: int = 2) -> None:
+    def _show_floating_message(self, message: str, seconds: int = 2, *, heart: bool = False) -> None:
         self._floating_message = message
         self._floating_message_until = max(1, int(seconds))
+        self._floating_heart = heart
+
+    def _start_jump(self) -> None:
+        self._jump_frames = [-8, -14, -8, 0, -5, 0]
+        self._tick_jump()
+
+    def _tick_jump(self) -> None:
+        if not self._jump_frames:
+            return
+        self._refresh()
+        self.after(80, self._tick_jump)
 
     def _clear_canvas_choices(self) -> None:
         if self._choice_after_id is not None:
@@ -941,6 +1140,8 @@ class MainWindow(tk.Frame):
         self._food_choice_boxes.clear()
         self._affection_choices_visible = False
         self._affection_choice_boxes.clear()
+        self._play_choices_visible = False
+        self._play_choice_boxes.clear()
 
     def _schedule_choice_timeout(self) -> None:
         if self._choice_after_id is not None:
@@ -956,6 +1157,8 @@ class MainWindow(tk.Frame):
         self._food_choice_boxes.clear()
         self._affection_choices_visible = False
         self._affection_choice_boxes.clear()
+        self._play_choices_visible = False
+        self._play_choice_boxes.clear()
         self._refresh()
 
     def _draw_scene_background(self) -> None:
@@ -1011,7 +1214,7 @@ class MainWindow(tk.Frame):
         if self.canvas is None or self.pet is None:
             return
 
-        available = ["play", "pet", "hug"]
+        available = ["pet", "hug"]
 
         width = int(self.canvas.cget("width"))
         height = int(self.canvas.cget("height"))
@@ -1035,14 +1238,71 @@ class MainWindow(tk.Frame):
                 self.canvas.create_rectangle(x + 9, top + 12, x + 14, top + 23, fill="#FFD7B5", outline=INK, width=1, tags=("affection-choice",))
                 self.canvas.create_rectangle(x + 15, top + 8, x + 19, top + 24, fill="#FFD7B5", outline=INK, width=1, tags=("affection-choice",))
                 self.canvas.create_rectangle(x + 20, top + 10, x + 24, top + 23, fill="#FFD7B5", outline=INK, width=1, tags=("affection-choice",))
-            elif action == "hug":
+            else:
                 self.canvas.create_rectangle(x + 8, top + 9, x + 14, top + 21, fill="#FFD7B5", outline=INK, width=1, tags=("affection-choice",))
                 self.canvas.create_rectangle(x + 20, top + 9, x + 26, top + 21, fill="#FFD7B5", outline=INK, width=1, tags=("affection-choice",))
                 self.canvas.create_rectangle(x + 13, top + 18, x + 21, top + 26, fill="#F25F8C", outline=INK, width=1, tags=("affection-choice",))
+
+    def _draw_play_choices(self) -> None:
+        if self.canvas is None or self.pet is None:
+            return
+
+        games = [("timing", "bar"), ("target", "tap"), ("pick", "find")]
+        width = int(self.canvas.cget("width"))
+        height = int(self.canvas.cget("height"))
+        box_size = 34
+        gap = 8
+        total_width = len(games) * box_size + max(0, len(games) - 1) * gap
+        left = max(8, (width - total_width) // 2)
+        top = max(8, height - box_size - 12)
+        self._play_choice_boxes.clear()
+
+        for index, (game_type, _label) in enumerate(games):
+            x = left + index * (box_size + gap)
+            right = x + box_size
+            bottom = top + box_size
+            self._play_choice_boxes[game_type] = (x, top, right, bottom)
+            self.canvas.create_rectangle(x, top, right, bottom, fill="#FFE3EF", outline="#D86AA0", width=1, tags=("play-choice",))
+            if game_type == "timing":
+                self.canvas.create_rectangle(x + 7, top + 13, x + 27, top + 21, fill="#75C7FF", outline=INK, width=1, tags=("play-choice",))
+                self.canvas.create_rectangle(x + 14, top + 10, x + 20, top + 24, fill="#2F2A28", outline="", tags=("play-choice",))
+            elif game_type == "target":
+                self.canvas.create_oval(x + 8, top + 8, x + 26, top + 26, fill="#FFD86B", outline=INK, width=1, tags=("play-choice",))
+                self.canvas.create_oval(x + 14, top + 14, x + 20, top + 20, fill="#F25F8C", outline="", tags=("play-choice",))
             else:
-                self.canvas.create_rectangle(x + 8, top + 12, x + 26, top + 22, fill="#75C7FF", outline=INK, width=1, tags=("affection-choice",))
-                self.canvas.create_rectangle(x + 5, top + 15, x + 8, top + 19, fill="#75C7FF", outline=INK, width=1, tags=("affection-choice",))
-                self.canvas.create_rectangle(x + 26, top + 15, x + 29, top + 19, fill="#75C7FF", outline=INK, width=1, tags=("affection-choice",))
+                self.canvas.create_rectangle(x + 8, top + 9, x + 26, top + 25, fill="#FFFFFF", outline=INK, width=1, tags=("play-choice",))
+                self.canvas.create_text(x + 17, top + 17, text="?", fill=INK, font=("TkDefaultFont", 10, "bold"), tags=("play-choice",))
+
+    def _draw_heart_bubble(self) -> None:
+        if self.canvas is None:
+            return
+        width = int(self.canvas.cget("width"))
+        left = max(8, width - 58)
+        top = 12
+        right = left + 42
+        bottom = top + 34
+        self.canvas.create_oval(left, top, right, bottom, fill="#FFFFFF", outline="", tags=("floating-heart",))
+        self.canvas.create_polygon(
+            left + 12,
+            top + 15,
+            left + 12,
+            top + 10,
+            left + 17,
+            top + 8,
+            left + 21,
+            top + 12,
+            left + 25,
+            top + 8,
+            left + 30,
+            top + 10,
+            left + 30,
+            top + 15,
+            left + 21,
+            top + 25,
+            fill="#F25F8C",
+            outline=INK,
+            tags=("floating-heart",),
+        )
 
     def _reset_idle_controller(self) -> None:
         if self.pet is None:
@@ -1135,6 +1395,9 @@ class MainWindow(tk.Frame):
             return False
         try:
             stats = Stats.from_dict(data.get("stats", {}))
+            if stats.stress >= config.MOOD_BAD:
+                self.save_manager.delete()
+                return False
             pet = Pet.from_dict(data.get("pet", {}), stats=stats)
             dust = DustManager.from_dict(data.get("dust", {}))
         except (TypeError, ValueError):

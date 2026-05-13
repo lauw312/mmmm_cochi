@@ -1,13 +1,13 @@
 {
   "version": "1.0",
-  "saved_at": "2026-05-12T18:21:17",
+  "saved_at": "2026-05-13T09:51:38",
   "pet": {
-    "type_id": 3,
+    "type_id": 4,
     "stage": "kid",
-    "meal_count": 0,
-    "affection_count": 0,
-    "care_count": 0,
-    "stage_elapsed": 13737,
+    "meal_count": 2,
+    "affection_count": 2,
+    "care_count": 1,
+    "stage_elapsed": 1120,
     "stats": {
       "hunger": 0,
       "affection": 0,
@@ -20,57 +20,12 @@
     "stress": 10
   },
   "dust": {
-    "spawn_timer": 963,
+    "spawn_timer": 477,
     "dust": [
       {
-        "id": 1,
-        "x": 185,
-        "y": 62
-      },
-      {
-        "id": 2,
-        "x": 85,
-        "y": 63
-      },
-      {
         "id": 3,
-        "x": 184,
-        "y": 55
-      },
-      {
-        "id": 4,
-        "x": 30,
-        "y": 39
-      },
-      {
-        "id": 5,
-        "x": 85,
-        "y": 46
-      },
-      {
-        "id": 6,
-        "x": 183,
-        "y": 63
-      },
-      {
-        "id": 7,
-        "x": 50,
-        "y": 49
-      },
-      {
-        "id": 8,
-        "x": 120,
-        "y": 60
-      },
-      {
-        "id": 9,
-        "x": 35,
-        "y": 50
-      },
-      {
-        "id": 10,
-        "x": 168,
-        "y": 38
+        "x": 219,
+        "y": 74
       }
     ]
   },

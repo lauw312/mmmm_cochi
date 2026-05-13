@@ -37,11 +37,12 @@ def run() -> None:
     assert stats.mood == "sick"
     assert not stats.do_affection_action("play")
 
-    pet = Pet(1, stats=stats)
+    pet = Pet(1, stats=Stats())
     assert pet.stage == "egg"
     pet.tick_growth(30)
     assert pet.stage == "kid"
     assert pet.can_do("feed")
+    assert pet.can_do("play")
 
     dust = DustManager()
     first = dust.spawn(120, 90)

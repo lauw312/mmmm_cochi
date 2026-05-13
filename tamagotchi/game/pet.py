@@ -11,7 +11,7 @@ from tamagotchi import config
 
 STAGE_ACTIONS: dict[str, tuple[str, ...]] = {
     "egg": (),
-    "kid": ("feed", "pet", "hug", "clean"),
+    "kid": ("feed", "pet", "hug", "play", "clean"),
     "teen": ("feed", "pet", "hug", "play", "clean"),
     "adult": ("feed", "pet", "hug", "play", "clean", "restart"),
 }
